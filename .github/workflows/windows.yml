@@ -1,0 +1,22 @@
+# Crea el instalador .exe de Windows con Tauri (a mano, desde la pestaña Actions).
+name: App de Windows
+
+on:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: npm run app:build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-windows
+          path: src-tauri/target/release/bundle/nsis/*.exe

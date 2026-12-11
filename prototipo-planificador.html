@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planificador de habitación 3D</title>
+<meta name="claude:search" content="Planificador de habitaciones en 3D para preparar una reforma o redistribuir un cuarto. Se arrastran muebles con miniaturas, se estiran con tiradores, se giran con la rueda y se quitan con doble clic; los objetos de pared se mueven solo por la pared. Avisa de choques y del hueco libre bajo una cama alta. Vista 3D y vista en planta.">
+<style>
+:root{--bg:#f4f2ee;--panel:#fff;--tx:#22252b;--mut:#6b7079;--line:#dedbd3;--ac:#2f6fed;--bad:#d33f49;--scene:#e9e6df}
+@media (prefers-color-scheme:dark){:root{--bg:#16181c;--panel:#1f2228;--tx:#e8e9ec;--mut:#9aa0aa;--line:#333843;--ac:#6c9bff;--bad:#ff6b74;--scene:#262a31}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:14px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--tx);height:100vh;display:grid;grid-template-columns:300px 1fr}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 8px}
+button{cursor:pointer}button:hover:not(:disabled),button.on{border-color:var(--ac)}button.on{color:var(--ac);font-weight:600}button:disabled{opacity:.45;cursor:default}
+@media (max-width:720px){body{grid-template-columns:1fr;grid-template-rows:58vh auto;height:auto}#view{order:-1}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+aside{background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:14px}
+h1{font-size:17px;margin:0 0 10px}h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:18px 0 8px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.g2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+label{display:block;font-size:12px;color:var(--mut)}label input,label select{width:100%;color:var(--tx);margin-top:2px}
+input[type=color]{height:33px;padding:2px}
+.chk{display:flex;gap:6px;align-items:center;margin-top:8px;color:var(--tx)}.chk input{width:auto;margin:0}
+#sel{border:1px solid var(--ac);border-radius:10px;padding:10px;margin-top:14px}
+#dist{font-size:12px;color:var(--mut);margin:8px 0}#warn{color:var(--bad);font-size:12px;font-weight:600;margin-bottom:6px}
+.pal{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pal button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px;font-size:12px;line-height:1.2}
+.pal img{width:100%;aspect-ratio:4/3;object-fit:contain;background:var(--bg);border-radius:5px}
+.note{font-size:12px;color:var(--mut);margin:0}
+textarea{width:100%;height:60px;font-size:11px;margin-top:6px}
+</style>
+<aside>
+<h1>Mi habitación</h1>
+<h2>Tu habitación (cm)</h2>
+<div class="g3">
+<label>Ancho<input id="rW" type="number" min="100" max="2000"></label>
+<label>Largo<input id="rL" type="number" min="100" max="2000"></label>
+<label>Alto<input id="rH" type="number" min="180" max="500"></label>
+<label>Pared<input id="cWall" type="color"></label>
+<label>Pared abajo<input id="cWall2" type="color"></label>
+<label>Suelo<input id="cFloor" type="color"></label>
+<label>Alto abajo<input id="zH" type="number" min="0" max="500"></label>
+</div>
+<div id="sel" hidden>
+<label>Nombre<input id="sN"></label>
+<div class="g3" style="margin-top:6px">
+<label>Ancho<input id="sW" type="number" min="1"></label>
+<label id="lD">Fondo<input id="sD" type="number" min="1"></label>
+<label>Alto<input id="sH" type="number" min="1"></label>
+<label>Del suelo<input id="sY" type="number" min="0"></label>
+<label id="lR">Giro °<input id="sR" type="number" step="90"></label>
+<label id="lWall">Pared<select id="sWall"><option value="N">Ventana</option><option value="S">Fondo</option><option value="O">Puerta</option><option value="E">Cama</option></select></label>
+<label id="lU">Hueco debajo<input id="sU" type="number" min="0"></label>
+<label id="lOpen">Apertura<select id="sOpen"><option value="batiente">Batiente</option><option value="plegable">Plegable</option></select></label>
+<label id="lHinge">Bisagra<select id="sHinge"><option value="a">Lado A</option><option value="b">Lado B</option></select></label>
+<label>Color<input id="sC" type="color"></label>
+</div>
+<label class="chk"><input type="checkbox" id="sLock"> Bloqueado (no se mueve)</label>
+<div id="dist"></div><div id="warn"></div>
+<div class="g3"><button id="bRot">Girar 90°</button><button id="bDup">Duplicar</button><button id="bDel">Quitar</button></div>
+</div>
+<h2>Tus muebles</h2>
+<div class="pal" id="store"></div>
+<p class="note" id="storeEmpty">Todos tus muebles están colocados. Si quitas uno, aparecerá aquí para volver a ponerlo.</p>
+<h2>Añadir cosas</h2>
+<div class="pal" id="cat"></div>
+<h2>Diseño</h2>
+<div class="g2">
+<button id="bUndo">Deshacer</button><button id="bClear">Quitar todo</button>
+<button id="bCopy">Copiar diseño</button><button id="bLoad">Cargar texto</button>
+<button id="bReset">Volver al original</button>
+</div>
+<textarea id="io" placeholder="Para guardar una versión, pulsa Copiar diseño y pégala en una nota. Para recuperarla, pégala aquí y pulsa Cargar texto."></textarea>
+</aside>
+<style>
+#view{position:relative;background:var(--scene);min-width:0;min-height:0;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#top{position:absolute;top:10px;left:10px;display:flex;gap:6px}
+#hint{position:absolute;bottom:8px;left:10px;right:10px;font-size:12px;color:var(--mut);pointer-events:none}
+.dim{position:absolute;transform:translate(-50%,-50%);background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:1px 8px;font-size:12px;pointer-events:none;white-space:nowrap}
+#dSel{border-color:var(--ac);color:var(--ac);font-weight:600}
+#err{position:absolute;inset:50px 20px;color:var(--bad);pointer-events:none}
+</style>
+<main id="view">
+<canvas id="c"></canvas>
+<div id="top"><button id="v3" class="on">Vista 3D</button><button id="v2">Planta</button></div>
+<div class="dim" id="dW"></div><div class="dim" id="dL"></div><div class="dim" id="dSel" hidden></div>
+<div id="hint">Arrastra para mover · puntos azules para estirar · rueda sobre el objeto seleccionado para girarlo · doble clic para quitar · arrastra el fondo para girar la cámara · rueda fuera de él para zoom</div>
+<div id="err"></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+if(!window.THREE){$('err').textContent='No se ha podido cargar el motor 3D. Revisa tu conexión y recarga.';throw 0}
+// tipo: [nombre, ancho, fondo, alto, altura del suelo, color, va en la pared]
+const CAT={
+escritorio:['Escritorio',120,60,75,0,'#d9c3a0'],silla:['Silla de oficina',62,62,110,0,'#2c2f36'],
+estanteria:['Estantería',80,30,180,0,'#eeeeee'],cubos:['Estantería de cubos',77,39,147,0,'#eeeeee'],
+baldas:['Baldas de pared',100,25,60,140,'#e6e2d6',1],cuadro:['Cuadro / póster',50,3,70,110,'#5a78b0',1],
+tele:['Tele en pared',100,6,58,110,'#17181b',1],monitor:['Monitor',60,15,40,80,'#17181b'],
+armario:['Armario',100,60,200,0,'#d8d2c4'],comoda:['Cómoda',80,45,80,0,'#cfc6b2'],mesilla:['Mesilla',45,40,50,0,'#b98a5a'],
+sofa:['Sofá',180,85,80,0,'#7d8f6b'],puf:['Puf',50,50,40,0,'#b5655a'],alfombra:['Alfombra',160,120,2,0,'#b5655a'],
+lampara:['Lámpara de pie',35,35,160,0,'#e8e2d0'],planta:['Planta',40,40,90,0,'#4f8a4b'],caja:['Mueble a medida',80,50,80,0,'#9a8fb8'],
+cama:['Cama',96,196,50,0,'#24468a'],litera:['Cama alta con escritorio',204,95,180,0,'#1d1d1f'],
+ventilador:['Ventilador de techo',105,105,45,205,'#e9e9e9'],puerta:['Puerta',80,8,203,0,'#8a5f3c'],ventana:['Ventana',80,8,97,103,'#8fd0ee'],
+pilar:['Pilar',20,26,250,0,'#c9cbd0'],viga:['Viga',100,20,25,225,'#c9cbd0']};
+const ADD=['escritorio','silla','estanteria','cubos','baldas','cuadro','tele','monitor','armario','comoda','mesilla','sofa','puf','alfombra','lampara','planta','caja'];
+const isOpen=i=>i.type==='puerta'||i.type==='ventana';
+const isWall=i=>isOpen(i)||!!i.mount;
+const KEY='planificador-habitacion-v3';
+let uid=1;
+function make(type,extra){const [n,w,d,h,y,c,m]=CAT[type];return Object.assign({id:uid++,type,n,w,d,h,y,c,x:0,z:0,r:0,wall:'N',mount:!!m},extra)}
+// x = desde la pared de la puerta, z = desde la pared de la ventana; en objetos de pared, x es la posición a lo largo de su pared
+function myRoom(){const o={own:true},L={own:true,lock:true};return{W:193,L:336,H:250,cWall:'#c9cbd0',cWall2:'#2f5a9e',zH:110,cFloor:'#c9a77c',items:[
+make('ventana',{x:72,wall:'N',...L}),
+make('puerta',{x:276,wall:'O',open:'batiente',hinge:'a',...L}),
+make('pilar',{x:183,z:323,...L}),
+make('viga',{n:'Viga del techo',x:183,z:168,r:90,w:336,...L}),
+make('cama',{x:145,z:98,cabecero:false,...o}),
+make('estanteria',{n:'Estantería alta',x:178,z:236,r:90,...o}),
+make('estanteria',{n:'Estante de figuras',wall:'E',mount:true,x:167,y:140,w:55,d:20,h:75,...o}),
+make('cuadro',{n:'Cuadro tríptico',wall:'E',x:85,y:140,w:90,h:55,c:'#4f5f9e',...o}),
+make('escritorio',{n:'Escritorio blanco',x:115,z:306,r:180,w:110,d:60,...o}),
+make('monitor',{x:110,z:325,r:180,w:60,d:12,h:38,y:82,...o}),
+make('baldas',{n:'Baldas de figuras',wall:'S',x:115,...o}),
+make('cubos',{n:'Estantería de la Play',x:30,z:319.5,r:180,w:60,d:33,h:130,...o}),
+make('caja',{n:'Aire acondicionado',wall:'S',mount:true,x:35,y:190,w:55,d:20,h:22,c:'#f2f2f2',...o}),
+make('escritorio',{n:'Escritorio pequeño',x:45,z:25,w:90,d:50,h:72,c:'#c8553d',...o}),
+make('silla',{x:45,z:85,r:180,...o}),
+make('tele',{n:'Tele',wall:'O',x:105,...o}),
+make('cuadro',{n:'Póster mariposas',wall:'O',x:172,w:30,h:50,y:100,c:'#efe7d2',...o}),
+make('cuadro',{n:'Póster Goku',wall:'O',x:206,w:30,h:105,y:95,c:'#7cc4e8',...o}),
+make('cuadro',{n:'Póster',wall:'N',x:140,w:40,h:55,y:110,c:'#c9a443',...o}),
+make('ventilador',{x:96.5,z:168,...o})],
+store:[make('litera',{n:'Cama alta (litera)',under:140,...o}),make('escritorio',{n:'Mesa de la litera',w:194,d:40,h:75,c:'#2b2b2e',...o})]}}
+function norm(s){if(!s)return s;s.store=s.store||[];s.cWall2=s.cWall2||'#2f5a9e';if(s.zH==null)s.zH=0;
+for(const i of[...(s.items||[]),...s.store])if(i.type==='tv')i.type='monitor';return s}
+function valid(s){return s&&s.W>0&&s.L>0&&s.H>0&&Array.isArray(s.items)&&[...s.items,...(s.store||[])].every(i=>CAT[i.type]&&i.w>0&&i.d>0&&i.h>0)}
+let S;try{S=norm(JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+if(!valid(S))S=myRoom();
+const resetUid=()=>uid=Math.max(0,...S.items.map(i=>i.id),...S.store.map(i=>i.id))+1;resetUid();
+let selId=null,undo=[];
+const sel=()=>S.items.find(i=>i.id===selId);
+const snap=()=>{undo.push(JSON.stringify(S));if(undo.length>80)undo.shift()};
+
+const renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.1,200);
+const addLights=sc=>{sc.add(new THREE.HemisphereLight(0xffffff,0x777066,.85));const l=new THREE.DirectionalLight(0xffffff,.4);l.position.set(3,6,4);sc.add(l)};
+addLights(scene);
+let world=new THREE.Group();scene.add(world);
+let walls={},meshes=new Map(),view={th:.55,ph:.85,d:8};
+
+function box(g,w,h,d,x,y,z,c){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));
+m.position.set(x,y,z);g.add(m);
+const e=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:.22}));m.add(e);return m}
+const shade=(c,f)=>new THREE.Color(c).multiplyScalar(f);
+
+function model(i){
+const g=new THREE.Group(),w=i.w/100,d=i.d/100,h=i.h/100,c=i.c;
+const legs=(top,t)=>{for(const a of[-1,1])for(const b of[-1,1])box(g,t,top,t,a*(w/2-t),top/2,b*(d/2-t),shade(c,.6))};
+switch(i.type){
+case'cama':box(g,w,h*.55,d,0,h*.275,0,shade(c,.55));box(g,w*.97,h*.45,d*.97,0,h*.775,0,c);
+ box(g,w*.7,.1,Math.min(.35,d*.2),0,h+.05,-d/2+Math.min(.28,d*.18),'#f5f3ee');if(i.cabecero!==false)box(g,w,h*1.8,.05,0,h*.9,-d/2+.025,shade(c,.45));break;
+case'litera':{const t=.05,U=(i.under||140)/100;
+ for(const a of[-1,1])for(const b of[-1,1])box(g,t,h,t,a*(w/2-t/2),h/2,b*(d/2-t/2),c);
+ for(const b of[-1,1]){const z=b*(d/2-.015);box(g,w,.06,.03,0,U+.03,z,c);box(g,w,.03,.03,0,h-.015,z,c);box(g,w,.03,.03,0,U+.22,z,c)}
+ for(const a of[-1,1]){const x=a*(w/2-.015);box(g,.03,.06,d,x,U+.03,0,c);box(g,.03,.03,d,x,h-.015,0,c);box(g,.03,.03,d,x,U+.22,0,c)}
+ box(g,w-.06,.02,d-.06,0,U+.05,0,shade(c,1.6));box(g,w-.14,.1,d-.12,0,U+.11,0,'#f2f0ea');
+ const x1=w/2-.45,x2=w/2-.08,lz=d/2+.02;for(const x of[x1,x2])box(g,.03,U+.25,.03,x,(U+.25)/2,lz,c);
+ for(let y=.3;y<U;y+=.3)box(g,x2-x1,.025,.035,(x1+x2)/2,y,lz,c);
+ for(const y of[.95,1.2])box(g,.4,.02,.2,-w/2+.27,y,-d/2+.12,shade(c,1.5));break}
+case'escritorio':box(g,w,.04,d,0,h-.02,0,c);legs(h-.04,.05);break;
+case'silla':{const k='#1b1c1f',sh=h*.45,r=Math.min(w,d)/2-.03;
+ for(let n=0;n<5;n++){const a=n*2*Math.PI/5;box(g,r,.03,.04,Math.cos(a)*r/2,.07,Math.sin(a)*r/2,k).rotation.y=-a;box(g,.05,.05,.05,Math.cos(a)*r,.025,Math.sin(a)*r,k)}
+ box(g,.05,sh-.1,.05,0,.08+(sh-.1)/2,0,'#8a8d93');box(g,w*.85,.08,d*.8,0,sh,0,c);
+ box(g,w*.8,h-sh-.05,.06,0,sh+(h-sh)/2,-d*.38,c);
+ for(const a of[-1,1]){box(g,.04,.18,.04,a*w*.4,sh+.1,0,k);box(g,.06,.03,d*.45,a*w*.4,sh+.2,0,k)}break}
+case'sofa':box(g,w,h*.5,d,0,h*.25,0,c);box(g,w,h*.5,d*.25,0,h*.75,-d*.375,shade(c,.85));
+ for(const a of[-1,1])box(g,w*.1,h*.3,d*.75,a*w*.45,h*.65,d*.125,shade(c,.85));break;
+case'estanteria':for(const a of[-1,1])box(g,.03,h,d,a*(w/2-.015),h/2,0,c);
+ {const n=Math.max(2,Math.round(h/.35));for(let k=0;k<=n;k++)box(g,w-.06,.025,d,0,.0125+k*(h-.025)/n,0,c)}box(g,w,h,.01,0,h/2,-d/2+.005,shade(c,.7));break;
+case'cubos':{const cols=Math.max(1,Math.round(w/.33)),rows=Math.max(1,Math.round(h/.32)),t=.02;
+ for(const a of[-1,1])box(g,t,h,d,a*(w/2-t/2),h/2,0,c);
+ for(let k=0;k<=rows;k++)box(g,w-2*t,t,d,0,t/2+k*(h-t)/rows,0,c);
+ for(let k=1;k<cols;k++)box(g,t,h-2*t,d,-w/2+k*w/cols,h/2,0,c);
+ box(g,w,h,.01,0,h/2,-d/2+.005,shade(c,.75));break}
+case'baldas':{const n=Math.max(2,Math.round(h/.3)+1);for(let k=0;k<n;k++)box(g,w,.02,d,0,.01+k*(h-.02)/(n-1),0,c);
+ for(const a of[-1,1])box(g,.02,h,.02,a*w*.4,h/2,-d/2+.01,shade(c,.5));break}
+case'cuadro':box(g,w,h,d,0,h/2,0,shade(c,.5));box(g,w*.92,h*.92,d,0,h/2,.002,c);break;
+case'tele':box(g,w,h,d,0,h/2,0,c);box(g,w*.95,h*.9,.005,0,h/2,d/2,'#2a3440');break;
+case'monitor':box(g,w*.35,.015,d,0,.008,0,c);box(g,.04,h*.4,.03,0,h*.2,-d*.2,c);box(g,w,h*.7,.03,0,h*.65,0,c);box(g,w*.95,h*.64,.005,0,h*.65,.016,'#2a3440');break;
+case'lampara':box(g,w*.8,.03,d*.8,0,.015,0,shade(c,.4));box(g,.025,h*.8,.025,0,h*.4,0,shade(c,.4));box(g,w,h*.22,d,0,h*.89,0,c);break;
+case'planta':box(g,w*.7,h*.35,d*.7,0,h*.175,0,'#8a5f3c');box(g,w,h*.65,d,0,h*.675,0,c);break;
+case'armario':case'comoda':case'mesilla':box(g,w,h,d,0,h/2,0,c);
+ if(i.type==='armario'){box(g,.008,h*.94,.01,0,h/2,d/2,shade(c,.4));for(const a of[-1,1])box(g,.02,.18,.03,a*.05,h*.5,d/2+.01,'#555')}
+ else{const n=i.type==='comoda'?3:2;for(let k=0;k<n;k++){const y=h*(k+.5)/n;box(g,w*.92,h/n*.82,.01,0,y,d/2,shade(c,.9));box(g,.12,.018,.025,0,y,d/2+.015,'#555')}}break;
+case'ventilador':box(g,.03,h*.6,.03,0,h*.7,0,'#999');box(g,.16,.12,.16,0,h*.35,0,c);
+ for(let k=0;k<4;k++){const a=k*Math.PI/2;box(g,w/2-.06,.01,.12,Math.cos(a)*(w/4+.02),h*.38,Math.sin(a)*(w/4+.02),shade(c,.35)).rotation.y=-a}break;
+default:box(g,w,h,d,0,h/2,0,c)}
+return g}
+
+const wlen=w=>(w==='N'||w==='S')?S.W:S.L;
+function pose(i){if(!isWall(i))return i;const p=i.x,o=isOpen(i)?0:i.d/2;
+return{N:{x:p,z:o,r:0},S:{x:p,z:S.L-o,r:180},O:{x:o,z:p,r:270},E:{x:S.W-o,z:p,r:90}}[i.wall]}
+const wx=x=>(x-S.W/2)/100,wz=z=>(z-S.L/2)/100;
+// de coordenadas del objeto (cm) a la habitación
+function toRoom(i,lx,lz){const p=pose(i),a=-p.r*Math.PI/180;return[p.x+lx*Math.cos(a)+lz*Math.sin(a),p.z-lx*Math.sin(a)+lz*Math.cos(a)]}
+function rect(i,cx,cz,hw,hd){return[[-1,-1],[1,-1],[1,1],[-1,1]].map(([p,q])=>toRoom(i,cx+p*hw,cz+q*hd))}
+
+function group(i){const g=new THREE.Group();
+ if(isOpen(i)){box(g,i.w/100,i.h/100,.03,0,i.h/200,.012,i.c);
+  if(i.type==='ventana')box(g,.03,i.h/100,.04,0,i.h/200,.015,'#ffffff');
+  else if(i.open!=='plegable'){const s=i.hinge==='b'?-1:1;box(g,.03,.1,.07,s*(i.w/200-.08),1,.03,'#ddd');
+   const pts=[];for(let k=0;k<=20;k++){const a=k/20*Math.PI/2;pts.push(new THREE.Vector3(s*(-i.w/200+Math.cos(a)*i.w/100),.008-i.y/100,Math.sin(a)*i.w/100))}
+   pts.push(new THREE.Vector3(-s*i.w/200,.008-i.y/100,0));
+   g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0x333333})))}
+ }else g.add(model(i));
+ g.traverse(o=>o.userData.id=i.id);place(i,g);return g}
+function place(i,g=meshes.get(i.id)){const p=pose(i);g.position.set(wx(p.x),i.y/100,wz(p.z));g.rotation.y=-p.r*Math.PI/180}
+const dispose=g=>g.traverse(o=>{o.geometry&&o.geometry.dispose();o.material&&o.material.dispose()});
+function rebuild(i){const old=meshes.get(i.id);if(old){world.remove(old);dispose(old)}const g=group(i);world.add(g);meshes.set(i.id,g)}
+
+function build(){
+scene.remove(world);dispose(world);
+world=new THREE.Group();scene.add(world);meshes.clear();walls={};
+const W=S.W/100,L=S.L/100,H=S.H/100,T=.08;
+box(world,W,.06,L,0,-.03,0,S.cFloor);
+for(let x=50;x<S.W;x+=50)box(world,.004,.002,L,wx(x),.001,0,shade(S.cFloor,.75));
+for(let z=50;z<S.L;z+=50)box(world,W,.002,.004,0,.001,wz(z),shade(S.cFloor,.75));
+const def={N:[W+2*T,T,0,-L/2-T/2],S:[W+2*T,T,0,L/2+T/2],O:[T,L,-W/2-T/2,0],E:[T,L,W/2+T/2,0]};
+const zh=Math.min(Math.max(S.zH||0,0),S.H)/100;
+for(const k in def){const[a,c,x,z]=def[k];walls[k]=new THREE.Group();
+ if(zh>0)box(walls[k],a,zh,c,x,zh/2,z,S.cWall2);if(H-zh>0)box(walls[k],a,H-zh,c,x,zh+(H-zh)/2,z,S.cWall);world.add(walls[k])}
+for(const i of S.items){const g=group(i);world.add(g);meshes.set(i.id,g)}
+mark();draw()}
+
+// huella en planta y choques
+function foot(i){if(i.type==='puerta'&&i.open!=='plegable'){const s=i.hinge==='b'?-1:1,pts=[toRoom(i,-s*i.w/2,0)];
+ for(let k=0;k<=8;k++){const a=k/8*Math.PI/2;pts.push(toRoom(i,s*(-i.w/2+Math.cos(a)*i.w),Math.sin(a)*i.w))}return pts}return rect(i,0,0,i.w/2,i.d/2)}
+function obst(i){if(i.type!=='litera')return[];const r=[];
+ for(const a of[-1,1])for(const b of[-1,1])r.push(rect(i,a*(i.w/2-2.5),b*(i.d/2-2.5),2.5,2.5));
+ for(const x of[i.w/2-45,i.w/2-8])r.push(rect(i,x,i.d/2+2,1.5,2));return r}
+function cross(A,B){for(const P of[A,B])for(let k=0;k<P.length;k++){const Q=P[(k+1)%P.length],nx=Q[1]-P[k][1],nz=P[k][0]-Q[0],len=Math.hypot(nx,nz)||1;
+ const pr=Q=>Q.map(v=>(v[0]*nx+v[1]*nz)/len),a=pr(A),b=pr(B);
+ if(Math.max(...a)<=Math.min(...b)+.5||Math.max(...b)<=Math.min(...a)+.5)return false}return true}
+const fitsUnder=(p,q)=>p.under&&q.y>=p.y&&q.y+q.h<=p.y+p.under;
+function clash(a,b){const st=t=>t==='viga'||t==='pilar';if(st(a.type)&&st(b.type))return false;
+if(a.type==='alfombra'||b.type==='alfombra'||(isOpen(a)&&isOpen(b)))return false;
+for(const[p,q]of[[a,b],[b,a]])if(fitsUnder(p,q))return obst(p).some(r=>cross(r,foot(q)));
+if(a.y+a.h<=b.y||b.y+b.h<=a.y)return false;return cross(foot(a),foot(b))}
+function extent(i){const f=foot(i),xs=f.map(v=>v[0]),zs=f.map(v=>v[1]);return[Math.min(...xs),Math.max(...xs),Math.min(...zs),Math.max(...zs)]}
+function clamp(i){
+if(isWall(i)){const len=wlen(i.wall);i.x=Math.round(Math.min(Math.max(i.x,i.w/2),Math.max(i.w/2,len-i.w/2)));
+ if(i.mount)i.y=Math.round(Math.min(Math.max(i.y,0),Math.max(0,S.H-i.h)));return}
+const[a,b,c,d]=extent(i),hx=(b-a)/2,hz=(d-c)/2,cx=(a+b)/2-i.x,cz=(c+d)/2-i.z;
+i.x=Math.round(Math.min(Math.max(i.x,hx-cx),Math.max(hx-cx,S.W-hx-cx))*10)/10;
+i.z=Math.round(Math.min(Math.max(i.z,hz-cz),Math.max(hz-cz,S.L-hz-cz))*10)/10}
+
+function mark(){
+const bad=new Map();
+for(const a of S.items)for(const b of S.items)if(a!==b&&clash(a,b)){if(!bad.has(a.id))bad.set(a.id,[]);bad.get(a.id).push(b.n+(fitsUnder(b,a)||fitsUnder(a,b)?' (patas o escalera)':''))}
+for(const[id,g]of meshes)g.traverse(o=>{if(o.isMesh&&o.material.emissive)o.material.emissive.set(id===selId?(bad.has(id)?0x772222:0x1d3f80):(bad.has(id)?0x551111:0))});
+const i=sel();if(!i)return;
+const notes=[];
+if(bad.has(i.id))notes.push('Choca con: '+bad.get(i.id).join(', '));
+if(i.y+i.h>S.H)notes.push('Es más alto que la habitación');
+const f=v=>Math.max(0,Math.round(v));
+if(isWall(i))$('dist').textContent=`A ${f(i.x-i.w/2)} cm del principio de la pared`+(i.mount?` · a ${f(i.y)} cm del suelo`:'');
+else{const[a,b,c,d]=extent(i);if(b-a>S.W+.5||d-c>S.L+.5)notes.push('No cabe en la habitación');
+ $('dist').textContent=`Hueco libre: puerta ${f(a)} · cama ${f(S.W-b)} · ventana ${f(c)} · fondo ${f(S.L-d)} cm`}
+const under=S.items.filter(q=>q!==i&&fitsUnder(i,q)&&cross(foot(i),foot(q))).map(q=>q.n);
+if(under.length)$('dist').textContent+=` · Debajo: ${under.join(', ')}`;
+$('warn').textContent=notes.join('. ')}
+
+// tiradores para estirar
+const hg=new THREE.Group();scene.add(hg);
+const hmat=new THREE.MeshBasicMaterial({color:0x2f6fed,depthTest:false}),hring=new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false});
+const hs=[0,1,2,3].map(()=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.04,16,12),hmat),r=new THREE.Mesh(new THREE.SphereGeometry(.055,16,12),hring);
+ m.renderOrder=11;r.renderOrder=10;m.add(r);hg.add(m);return m});
+function handleSpec(i){if(!i||i.lock||isOpen(i))return[];const flat=view.ph<.05;
+ if(i.mount){const p=pose(i),n={N:[0,1],S:[0,-1],O:[1,0],E:[-1,0]}[i.wall],al=(i.wall==='N'||i.wall==='S')?[1,0]:[0,1];
+  const at=(da,y)=>[wx(p.x+n[0]*i.d/2+al[0]*da),y/100,wz(p.z+n[1]*i.d/2+al[1]*da)],my=i.y+i.h/2;
+  const r=[{k:'aL',p:at(-i.w/2,my)},{k:'aR',p:at(i.w/2,my)}];
+  if(!flat)r.push({k:'yB',p:at(0,i.y)},{k:'yT',p:at(0,i.y+i.h)});return r}
+ const top=(i.y+i.h)/100,at=(lx,lz)=>{const[x,z]=toRoom(i,lx,lz);return[wx(x),top,wz(z)]};
+ return[{k:'+x',p:at(i.w/2,0)},{k:'-x',p:at(-i.w/2,0)},{k:'+z',p:at(0,i.d/2)},{k:'-z',p:at(0,-i.d/2)}]}
+function updHandles(){const sp=handleSpec(sel());hs.forEach((m,k)=>{m.visible=!!sp[k];if(sp[k]){m.position.set(...sp[k].p);m.userData.k=sp[k].k}})}
+
+function draw(){
+const el=$('view'),w=el.clientWidth,h=el.clientHeight;
+renderer.setSize(w,h,false);cam.aspect=w/h;
+const H=S.H/100,flat=view.ph<.05,ty=flat?0:H*.3;
+cam.fov=flat?8:40;cam.updateProjectionMatrix();
+const half=Math.max(S.L/200+.6,(S.W/200+.7)/cam.aspect)*view.d/10;
+const d=flat?H+half/Math.tan(4*Math.PI/180):view.d*Math.max(1,1.1/cam.aspect);
+cam.position.set(d*Math.sin(view.ph)*Math.sin(view.th),ty+d*Math.cos(view.ph),d*Math.sin(view.ph)*Math.cos(view.th));
+cam.lookAt(0,ty,0);cam.updateMatrixWorld();
+// ocultar las paredes que tapan la vista, con lo que cuelga de ellas
+const p=cam.position,vis={N:p.z>-S.L/200,S:p.z<S.L/200,O:p.x>-S.W/200,E:p.x<S.W/200};
+for(const k in walls)walls[k].visible=flat||vis[k];
+for(const i of S.items){const g=meshes.get(i.id);if(!g)continue;
+ if(isWall(i))g.visible=flat||vis[i.wall];
+ else if(i.type==='viga'||i.type==='pilar'){const[a,b,c,d]=extent(i),t=[];if(a<1)t.push('O');if(b>S.W-1)t.push('E');if(c<1)t.push('N');if(d>S.L-1)t.push('S');g.visible=flat||t.every(k=>vis[k])}
+ const op=flat&&i.y>=200?.3:flat&&i.under?.45:1;
+ if(g.userData.op!==op){g.userData.op=op;g.traverse(o=>{if(o.material){o.material.transparent=o.isMesh?op<1:true;o.material.opacity=op*(o.isMesh?1:.22)}})}}
+updHandles();
+renderer.render(scene,cam);
+const lab=(id,x,y,z,t)=>{const v=new THREE.Vector3(x,y,z).project(cam);$(id).style.left=(v.x+1)/2*w+'px';$(id).style.top=(1-v.y)/2*h+'px';$(id).textContent=t};
+const sz=flat||p.z>0?1:-1,sx=flat||p.x<0?-1:1;
+lab('dW',0,0,sz*(S.L/200+.3),S.W+' cm');lab('dL',sx*(S.W/200+.35),0,0,S.L+' cm');
+const i=sel();$('dSel').hidden=!i;
+if(i){const q=pose(i),t=isWall(i)?`${Math.round(i.w)} × ${Math.round(i.h)} cm`:`${Math.round(i.w)} × ${Math.round(i.d)} cm`;lab('dSel',wx(q.x),(i.y+i.h)/100+.18,wz(q.z),t)}
+}
+
+// miniaturas de los objetos
+let tr;const tcache={};
+function thumb(i){const key=[i.type,i.w,i.d,i.h,i.c,i.cabecero].join();if(tcache[key])return tcache[key];
+ try{if(!tr){tr=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});tr.setSize(160,120,false)}
+  const sc=new THREE.Scene();addLights(sc);const g=model(i);sc.add(g);
+  const b=new THREE.Box3().setFromObject(g),sz=b.getSize(new THREE.Vector3()),ct=b.getCenter(new THREE.Vector3()),r=Math.max(sz.x,sz.y,sz.z);
+  const cm=new THREE.PerspectiveCamera(30,4/3,.01,100);cm.position.set(ct.x+r*1.3,ct.y+r*.9,ct.z+r*1.8);cm.lookAt(ct);
+  tr.render(sc,cm);dispose(g);return tcache[key]=tr.domElement.toDataURL()}catch(e){return''}}
+function palBtn(i,onclick){const b=document.createElement('button'),im=document.createElement('img');im.alt='';
+ b.append(im,document.createTextNode(i.n));b.onclick=onclick;setTimeout(()=>im.src=thumb(i));return b}
+function renderStore(){const box=$('store');box.textContent='';
+ for(const i of S.store)box.appendChild(palBtn(i,()=>putBack(i.id)));$('storeEmpty').hidden=S.store.length>0}
+for(const type of ADD){const i=make(type);$('cat').appendChild(palBtn(i,()=>addNew(type)))}
+
+function centerSpot(i){if(isWall(i)){i.wall='N';i.x=S.W/2}else{i.x=S.W/2;i.z=S.L/2}}
+function addNew(type){snap();const i=make(type);centerSpot(i);S.items.push(i);selId=i.id;refresh()}
+function putBack(id){const i=S.store.find(x=>x.id===id);if(!i)return;snap();S.store=S.store.filter(x=>x!==i);
+ if(!i.placed){centerSpot(i);if(i.type==='litera')i.r=90}
+ i.placed=true;S.items.push(i);
+ if(i.type==='litera'){const m=S.store.find(x=>x.n==='Mesa de la litera'&&!x.placed);
+  if(m){S.store=S.store.filter(x=>x!==m);[m.x,m.z]=toRoom(i,0,-(i.d/2-25));m.r=i.r;m.placed=true;S.items.push(m)}}
+ selId=i.id;refresh()}
+
+function panel(){
+const i=sel();$('sel').hidden=!i;
+if(i){for(const[id,k]of FIELDS)$(id).value=i[k]??(k==='open'?'batiente':k==='hinge'?'a':'');
+ $('lD').hidden=isOpen(i);$('lR').hidden=$('bRot').hidden=isWall(i);$('lWall').hidden=!isWall(i);
+ $('lU').hidden=!('under'in i);$('lOpen').hidden=$('lHinge').hidden=i.type!=='puerta';
+ $('sLock').checked=!!i.lock;$('bDel').disabled=$('bRot').disabled=!!i.lock;$('bDup').hidden=!!i.own}
+for(const[id,k]of ROOM)$(id).value=S[k]}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function refresh(){S.items.forEach(clamp);build();panel();renderStore();save()}
+function fit(){view.d=view.ph<.05?10:Math.max(S.W,S.L,S.H)/100*2.1;draw()}
+
+const ROOM=[['rW','W'],['rL','L'],['rH','H'],['cWall','cWall'],['cWall2','cWall2'],['zH','zH'],['cFloor','cFloor']];
+const FIELDS=[['sN','n'],['sW','w'],['sD','d'],['sH','h'],['sY','y'],['sR','r'],['sWall','wall'],['sU','under'],['sOpen','open'],['sHinge','hinge'],['sC','c']];
+// los colores se aplican mientras mueves el selector; el deshacer guarda el color de antes
+let before=null;
+for(const el of document.querySelectorAll('input[type=color]')){el.onfocus=el.onclick=()=>{if(before==null)before=JSON.stringify(S)};
+ el.onchange=()=>{if(before!=null){undo.push(before);before=null}save()}}
+for(const[id,k]of ROOM){const el=$(id);
+ if(el.type==='color')el.oninput=()=>{S[k]=el.value;build()};
+ else el.onchange=()=>{const v=+el.value;if(!(v>=+el.min&&v<=+el.max)){panel();return}snap();S[k]=v;refresh();fit()}}
+for(const[id,k]of FIELDS){const el=$(id);
+ if(el.type==='color')el.oninput=()=>{const i=sel();if(!i)return;i.c=el.value;rebuild(i);mark();draw()};
+ else el.onchange=()=>{const i=sel();if(!i)return;let v=el.value;
+  if(el.type==='number'){v=+v;if(!isFinite(v)||(['w','d','h'].includes(k)&&v<1)||(['y','under'].includes(k)&&v<0)){panel();return}}
+  snap();i[k]=v;refresh()}}
+$('sLock').onchange=e=>{const i=sel();if(!i)return;snap();i.lock=e.target.checked;refresh()};
+const rotate=(dir=1)=>{const i=sel();if(!i||isWall(i)||i.lock)return;i.r=((i.r+dir*90)%360+360)%360;clamp(i);place(i);mark();panel();draw();save()};
+const remove=()=>{const i=sel();if(!i||i.lock)return;snap();S.items=S.items.filter(x=>x!==i);if(i.own)S.store.push(i);selId=null;refresh()};
+$('bRot').onclick=()=>{snap();rotate()};$('bDel').onclick=remove;
+$('bDup').onclick=()=>{const i=sel();if(!i||i.own)return;snap();const n=Object.assign({},i,{id:uid++,x:i.x+20,z:i.z+20,lock:false});S.items.push(n);selId=n.id;refresh()};
+function back(){if(!undo.length)return;S=JSON.parse(undo.pop());if(!sel())selId=null;refresh()}
+$('bUndo').onclick=back;
+$('bReset').onclick=()=>{snap();S=myRoom();resetUid();selId=null;refresh();fit()};
+$('bClear').onclick=()=>{snap();for(const i of S.items)if(!i.lock&&i.own)S.store.push(i);S.items=S.items.filter(i=>i.lock);selId=null;refresh()};
+$('bCopy').onclick=()=>{$('io').value=JSON.stringify(S);$('io').select();
+ navigator.clipboard&&navigator.clipboard.writeText($('io').value).then(()=>{$('bCopy').textContent='Copiado';setTimeout(()=>$('bCopy').textContent='Copiar diseño',1500)},()=>{})};
+$('bLoad').onclick=()=>{let n;try{n=norm(JSON.parse($('io').value))}catch(e){}
+ if(!valid(n)){$('io').value='';$('io').placeholder='Ese texto no es un diseño válido. Pega el que copiaste.';return}
+ snap();S=n;resetUid();selId=null;refresh();fit()};
+const setView=flat=>{view.ph=flat?.001:.85;view.th=flat?0:.55;$('v2').classList.toggle('on',flat);$('v3').classList.toggle('on',!flat);fit()};
+$('v2').onclick=()=>setView(true);$('v3').onclick=()=>setView(false);
+
+const ray=new THREE.Raycaster(),ptr=new Map();let drag=null,pinch=0,lastRot=0;
+function aim(e){const r=$('c').getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam)}
+function onPlane(n,c){const v=new THREE.Vector3();return ray.ray.intersectPlane(new THREE.Plane(n,c),v)?v:null}
+function pick(){const flat=view.ph<.05,hits=ray.intersectObjects([...meshes.values()].filter(g=>g.visible),true).filter(h=>h.object.isMesh);
+ const it=h=>S.items.find(i=>i.id===h.object.userData.id);
+ const h=hits.find(h=>{const i=it(h);return i&&!(i.type==='viga'||(flat&&(i.y>=200||i.under)))})||hits[0];return h&&it(h)}
+function wallPoint(i){const along=i.wall==='N'||i.wall==='S';
+ if(view.ph<.05){const f=onPlane(new THREE.Vector3(0,1,0),0);return f&&{a:along?f.x*100+S.W/2:f.z*100+S.L/2,y:null}}
+ const v=along?onPlane(new THREE.Vector3(0,0,1),(i.wall==='N'?1:-1)*S.L/200):onPlane(new THREE.Vector3(1,0,0),(i.wall==='O'?1:-1)*S.W/200);
+ return v&&{a:along?v.x*100+S.W/2:v.z*100+S.L/2,y:v.y*100}}
+const floorPoint=(y=0)=>{const v=onPlane(new THREE.Vector3(0,1,0),-y);return v&&[v.x*100+S.W/2,v.z*100+S.L/2]};
+function moved(i,shape){if(shape){clamp(i);rebuild(i)}else{clamp(i);place(i)}mark();draw()}
+$('c').onpointerdown=e=>{
+ $('c').setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);
+ if(ptr.size>1){drag=null;pinch=0;return}
+ aim(e);const before=JSON.stringify(S);
+ const hh=ray.intersectObjects(hs.filter(m=>m.visible),false)[0];
+ if(hh){drag={i:sel(),handle:hh.object.userData.k,before};return}
+ const i=pick();
+ if(i){selId=i.id;
+  if(i.lock)drag={cam:true,x:e.clientX,y:e.clientY,moved:0,keep:true};
+  else if(isWall(i)){const p=wallPoint(i);drag={i,off:p?{a:i.x-p.a,y:p.y==null?0:i.y-p.y}:{a:0,y:0},before}}
+  else{const p=floorPoint();drag={i,off:p?[i.x-p[0],i.z-p[1]]:[0,0],before}}}
+ else drag={cam:true,x:e.clientX,y:e.clientY,moved:0};
+ mark();panel();draw()};
+$('c').onpointermove=e=>{
+ if(!ptr.has(e.pointerId))return;ptr.set(e.pointerId,[e.clientX,e.clientY]);
+ if(ptr.size>1){const[a,b]=[...ptr.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)zoom(pinch/d);pinch=d;return}
+ if(!drag)return;
+ if(drag.cam){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;drag.moved+=Math.abs(dx)+Math.abs(dy);
+  if(view.ph>=.05){view.th-=dx*.008;view.ph=Math.min(1.45,Math.max(.15,view.ph-dy*.006))}draw();return}
+ aim(e);const i=drag.i,s=v=>Math.round(v/5)*5;drag.moved=true;
+ if(drag.handle){resize(i,drag.handle);panel();return}
+ if(isWall(i)){const p=wallPoint(i);if(!p)return;i.x=s(p.a+drag.off.a);if(i.mount&&p.y!=null)i.y=s(p.y+drag.off.y)}
+ else{const p=floorPoint();if(!p)return;i.x=s(p[0]+drag.off[0]);i.z=s(p[1]+drag.off[1])}
+ moved(i)};
+function resize(i,k){
+ if(isWall(i)){const p=wallPoint(i);if(!p)return;const A=Math.round(p.a);
+  if(k==='aR'){const l=i.x-i.w/2;i.w=Math.max(5,A-l);i.x=l+i.w/2}
+  else if(k==='aL'){const r=i.x+i.w/2;i.w=Math.max(5,r-A);i.x=r-i.w/2}
+  else if(p.y!=null){const Y=Math.round(p.y);if(k==='yT')i.h=Math.max(5,Y-i.y);else{const t=i.y+i.h;i.y=Math.min(Math.max(0,Y),t-5);i.h=t-i.y}}
+  return moved(i,true)}
+ const P=floorPoint((i.y+i.h)/100);if(!P)return;
+ const a=-i.r*Math.PI/180,c=Math.cos(a),s=Math.sin(a),dx=P[0]-i.x,dz=P[1]-i.z,lx=dx*c-dz*s,lz=dx*s+dz*c;
+ if(k[1]==='x'){const n=Math.max(5,Math.round(k[0]==='+'?lx+i.w/2:i.w/2-lx)),m=(k[0]==='+'?1:-1)*(n-i.w)/2;i.w=n;i.x+=m*c;i.z-=m*s}
+ else{const n=Math.max(5,Math.round(k[0]==='+'?lz+i.d/2:i.d/2-lz)),m=(k[0]==='+'?1:-1)*(n-i.d)/2;i.d=n;i.x+=m*s;i.z+=m*c}
+ moved(i,true)}
+$('c').onpointerup=$('c').onpointercancel=e=>{ptr.delete(e.pointerId);pinch=0;
+ if(drag&&drag.cam&&drag.moved<4&&!drag.keep){selId=null;mark();panel();draw()}
+ else if(drag&&drag.moved&&!drag.cam){undo.push(drag.before);save();panel()}
+ drag=null};
+$('c').ondblclick=e=>{aim(e);const i=pick();if(i&&!i.lock){selId=i.id;remove()}};
+function zoom(f){view.d=Math.min(40,Math.max(2,view.d*f));draw()}
+$('c').onwheel=e=>{e.preventDefault();const i=sel();
+ if(i&&!i.lock&&!isWall(i)){aim(e);const g=meshes.get(i.id);
+  if((drag&&drag.i===i)||ray.intersectObject(g,true).some(h=>h.object.isMesh)){const t=performance.now();
+   if(t-lastRot>220){lastRot=t;if(!drag)snap();rotate(e.deltaY>0?1:-1)}return}}
+ zoom(e.deltaY>0?1.1:1/1.1)};
+onkeydown=e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+ if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();back();return}
+ const i=sel();if(!i||i.lock)return;
+ if(e.key==='r'||e.key==='R'){snap();rotate()}
+ else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();remove()}
+ else if(e.key.startsWith('Arrow')){e.preventDefault();snap();const n=e.shiftKey?10:1;
+  const dx=e.key==='ArrowLeft'?-n:e.key==='ArrowRight'?n:0,dz=e.key==='ArrowUp'?-n:e.key==='ArrowDown'?n:0;
+  if(isWall(i)){i.x+=dx;if(i.mount)i.y-=dz}else{i.x+=dx;i.z+=dz}moved(i);panel();save()}};
+new ResizeObserver(()=>draw()).observe($('view'));
+refresh();fit();
+</script>
+</body>
+</html>

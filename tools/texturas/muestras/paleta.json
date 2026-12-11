@@ -1,0 +1,65 @@
+{
+  "gotele": {
+    "color": "#d0cac7",
+    "medido": "#e2d5cb",
+    "inicial": "#c9cbd0",
+    "foto": "02",
+    "confianza": 0.5
+  },
+  "techo": {
+    "color": "#c9cbd0",
+    "medido": "#c2fffe",
+    "inicial": "#c9cbd0",
+    "foto": "07",
+    "confianza": 0.0
+  },
+  "pintura_azul": {
+    "color": "#2d5b99",
+    "medido": "#195d7a",
+    "inicial": "#2f5a9e",
+    "foto": "05",
+    "confianza": 0.15
+  },
+  "pintura_roja": {
+    "color": "#bf3038",
+    "medido": "#ca3b4e",
+    "inicial": "#c0302b",
+    "foto": "05",
+    "confianza": 0.5
+  },
+  "linea_azul": {
+    "color": "#2f6db5",
+    "medido": "#54bdd4",
+    "inicial": "#2f6db5",
+    "foto": "02",
+    "confianza": 0.0
+  },
+  "laminado": {
+    "color": "#cba683",
+    "medido": "#9b755d",
+    "inicial": "#c9a77c",
+    "foto": "05",
+    "confianza": 0.5
+  },
+  "caoba": {
+    "color": "#5f2620",
+    "medido": "#aa5f56",
+    "inicial": "#5a2a22",
+    "foto": "06",
+    "confianza": 0.5
+  },
+  "aluminio": {
+    "color": "#bbbbbe",
+    "medido": "#9e9c9d",
+    "inicial": "#b8bcc2",
+    "foto": "05",
+    "confianza": 0.6
+  },
+  "mesa_clara": {
+    "color": "#d9c3a0",
+    "medido": "#ffffea",
+    "inicial": "#d9c3a0",
+    "foto": "02",
+    "confianza": 0.0
+  }
+}

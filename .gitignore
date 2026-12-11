@@ -1,0 +1,9 @@
+node_modules
+dist
+*.log
+src-tauri/target
+
+# privado / local
+referencias/
+.claude/
+*.tsbuildinfo
